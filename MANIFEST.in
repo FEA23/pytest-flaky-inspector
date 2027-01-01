@@ -1,0 +1,3 @@
+include GUIDE_RU.md CONTRIBUTING.md CHANGELOG.md gitlab-ci.example.yml
+recursive-include examples *.py *.json
+recursive-include tests *.py
