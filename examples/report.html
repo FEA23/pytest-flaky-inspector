@@ -1,0 +1,172 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flaky Inspector · История тестов</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#19273b;font:15px system-ui}main{max-width:1180px;margin:auto;padding:36px 4%}header,.bar,#cards,.line{display:flex;gap:12px;flex-wrap:wrap;align-items:center}header{justify-content:space-between}b{color:#3756bb}h1{font-size:clamp(25px,4vw,36px);letter-spacing:-1px;margin:26px 0 6px}p,small{color:#506078;line-height:1.6}button,input,select,article{font:inherit;color:inherit;background:white;border:1px solid #dce2ed;border-radius:12px;padding:12px}button{cursor:pointer}button:hover,button.on{border-color:#3756bb;background:#edf1ff;color:#203e97}#cards button{text-align:left;flex:1;min-width:132px}strong{display:block;font-size:26px}input{flex:1;min-width:180px}.bar{margin:22px 0 12px}article{padding:18px;margin:10px 0}.line{justify-content:space-between}code{overflow-wrap:anywhere;font-weight:bold;font-size:14px;max-width:100%}.track{display:flex;gap:4px;margin:14px 0;flex-wrap:wrap}i{font:600 12px monospace;background:#edf0f5;padding:7px;min-width:29px;text-align:center;border-radius:6px}.ok{background:#d6f4e9;color:#08684e}.bad{background:#ffe0e4;color:#a21c3b}.retry{background:#ffedc5;color:#874d00}details{margin-top:10px}summary{cursor:pointer;color:#3756bb}small{display:block;overflow-wrap:anywhere}select{max-width:100%}
+</style>
+<main><header><b>◩　FLAKY INSPECTOR</b><small id="range"></small><button id="lang" type="button">English</button></header>
+<h1 id="heading">История тестов</h1><p id="subtitle">Слева направо — от старых запусков к новым. Смена результата сама по себе не доказывает нестабильность.</p>
+<div id="cards"></div><div class="bar"><input id="query" type="search" placeholder="Поиск по названию или ID" aria-label="Поиск"><select id="group" aria-label="Группа ошибки"><option value="">Все типы ошибок</option></select></div>
+<small id="legend">P — прошёл　 F — падение　 FP — прошёл после повтора　 S — пропуск　 − — не запускался</small><section id="rows"></section></main>
+<script>
+const data={
+  "labels": [
+    "demo-1.json",
+    "demo-2.json",
+    "demo-3.json",
+    "demo-4.json",
+    "demo-5.json",
+    "demo-6.json",
+    "demo-7.json",
+    "demo-8.json"
+  ],
+  "tests": [
+    {
+      "name": "tests/test_api.py::test_create_order",
+      "id": "tests/test_api.py::test_create_order",
+      "history": [
+        "P",
+        "FP",
+        "P",
+        "P",
+        "F",
+        "FP",
+        "P",
+        "FP"
+      ],
+      "kind": "Recovered",
+      "recovered": 3,
+      "failures": 1,
+      "runs": 8,
+      "changes": 2,
+      "errors": {
+        "Timeout": 4
+      }
+    },
+    {
+      "name": "tests/test_api.py::test_search[ru]",
+      "id": "tests/test_api.py::test_search[ru]",
+      "history": [
+        "P",
+        "P",
+        "F",
+        "P",
+        "P",
+        "F",
+        "P",
+        "P"
+      ],
+      "kind": "Mixed",
+      "recovered": 0,
+      "failures": 2,
+      "runs": 8,
+      "changes": 4,
+      "errors": {
+        "Assertion": 2
+      }
+    },
+    {
+      "name": "tests/test_api.py::test_auth",
+      "id": "tests/test_api.py::test_auth",
+      "history": [
+        "F",
+        "F",
+        "F",
+        "F",
+        "F",
+        "F",
+        "F",
+        "F"
+      ],
+      "kind": "Failed only",
+      "recovered": 0,
+      "failures": 8,
+      "runs": 8,
+      "changes": 0,
+      "errors": {
+        "Network": 8
+      }
+    },
+    {
+      "name": "tests/test_api.py::test_profile",
+      "id": "tests/test_api.py::test_profile",
+      "history": [
+        "P",
+        "P",
+        "P",
+        "P",
+        "P",
+        "P",
+        "P",
+        "P"
+      ],
+      "kind": "Passed only",
+      "recovered": 0,
+      "failures": 0,
+      "runs": 8,
+      "changes": 0,
+      "errors": {}
+    },
+    {
+      "name": "tests/test_api.py::test_archive",
+      "id": "tests/test_api.py::test_archive",
+      "history": [
+        "S",
+        "S",
+        "S",
+        "S",
+        "S",
+        "S",
+        "S",
+        "S"
+      ],
+      "kind": "Skipped",
+      "recovered": 0,
+      "failures": 0,
+      "runs": 0,
+      "changes": 0,
+      "errors": {}
+    }
+  ]
+};
+const $=id=>document.getElementById(id);
+const add=(el,tag,text,cls='')=>{let n=document.createElement(tag);n.textContent=text;n.className=cls;el.append(n);return n};
+let en=navigator.language.toLowerCase().split('-')[0]!=='ru';
+const ru={'':'Все тесты',Recovered:'После повтора',Mixed:'Смена итога','Failed only':'Только падения','Passed only':'Только успехи',Skipped:'Пропуски'};
+let filter='';
+const strings=[
+ ['heading','Test history'],
+ ['subtitle','Oldest to newest. A change in outcome alone does not establish flakiness.'],
+ ['legend','P — pass　 F — fail　 FP — recovered on retry　 S — skipped　 − — absent'],
+].map(([id,label])=>[id,label,$(id).textContent]);
+$('lang').onclick=()=>{en=!en;draw()};
+for(const g of new Set(data.tests.flatMap(t=>Object.keys(t.errors))))add($('group'),'option',g);
+function draw(){
+ const names=en?{'':'All tests',Recovered:'Recovered',Mixed:'Mixed outcomes','Failed only':'Failed only','Passed only':'Passed only',Skipped:'Skipped'}:ru;
+ document.documentElement.lang=en?'en':'ru';
+ $('lang').textContent=en?'Русский':'English';
+ for(const [id,label,original] of strings)$(id).textContent=en?label:original;
+ document.title='Flaky Inspector · '+$('heading').textContent;
+ $('query').placeholder=en?'Search by name or ID':'Поиск по названию или ID';
+ $('query').setAttribute('aria-label',$('query').placeholder);
+ $('group').setAttribute('aria-label',en?'Error type':'Группа ошибки');
+ $('group').options[0].textContent=en?'All error types':'Все типы ошибок';
+ $('range').textContent=(en?'Runs  /  ':'Запусков  /  ')+data.labels.length;
+ $('cards').replaceChildren();$('rows').replaceChildren();
+ for(const [k,v] of Object.entries(names)){
+ const btn=add($('cards'),'button',v,k===filter?'on':'');add(btn,'strong',data.tests.filter(t=>!k||t.kind===k).length);btn.onclick=()=>{filter=k;draw()};
+ }
+ for(const t of data.tests){
+ if((filter&&t.kind!==filter)||!((t.name+' '+t.id).toLowerCase().includes($('query').value.toLowerCase()))||($('group').value&&!t.errors[$('group').value]))continue;
+ const row=add($('rows'),'article',''),head=add(row,'div','','line');
+ add(head,'code',t.name);add(head,'b',names[t.kind]);
+ const track=add(row,'div','','track');
+ t.history.forEach((s,i)=>add(track,'i',s,s.endsWith('F')?'bad':s.endsWith('P')?(s.includes('F')?'retry':'ok'):'').title=data.labels[i]);
+ add(row,'small',en?'Final failures '+t.failures+' of '+t.runs+'  ·  Outcome changes '+t.changes+'  ·  Retry recoveries '+t.recovered:'Итоговых падений '+t.failures+' из '+t.runs+'  ·  Смен результата '+t.changes+'  ·  Успехов после повтора '+t.recovered);
+ const errors=Object.entries(t.errors).map(([k,v])=>k+' × '+v).join('   ·   ');
+ if(errors)add(row,'small',(en?'Failed attempts   ':'Ошибки по попыткам   ')+errors);
+ const d=add(row,'details','');add(d,'summary',en?'Runs and ID':'Запуски и ID');add(d,'small',t.id);t.history.forEach((s,i)=>add(d,'small',data.labels[i]+'   →   '+s));
+ }
+ if(!$('rows').children.length)add($('rows'),'p',en?'No matching tests.':'Нет тестов по выбранным фильтрам.');
+}
+$('query').oninput=draw;$('group').onchange=draw;draw();
+</script></html>

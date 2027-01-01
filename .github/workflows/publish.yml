@@ -1,0 +1,60 @@
+name: Publish to PyPI
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing GitHub release version without v
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths: [.github/pypi-version]
+permissions:
+  contents: read
+concurrency: pypi-production
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Retrieve the existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          set -eu
+          if [ "$GITHUB_EVENT_NAME" = push ]; then REQUESTED=$(cat .github/pypi-version); fi
+          [[ "$REQUESTED" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$REQUESTED" = "$(cat .github/release-version)"
+          gh release download "v$REQUESTED" --dir dist \
+            --pattern "pytest_flaky_inspector-$REQUESTED-py3-none-any.whl" \
+            --pattern "pytest_flaky_inspector-$REQUESTED.tar.gz"
+          test -f "dist/pytest_flaky_inspector-$REQUESTED-py3-none-any.whl"
+          test -f "dist/pytest_flaky_inspector-$REQUESTED.tar.gz"
+      - run: python -m pip install twine
+      - run: python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pytest-flaky-inspector/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
